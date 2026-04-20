@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import datetime as dt
+import html
+import re
+import sys
+
+import requests
+
+URL_BANDI_PIEMONTE = "https://bandi.regione.piemonte.it/"
+PAROLA_CHIAVE = "Alessandria"
+
+
+def estrai_righe_testo(html_content: str) -> list[str]:
+    """Converte l'HTML in righe testuali pulite."""
+    testo = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html_content, flags=re.I | re.S)
+    testo = re.sub(r"<[^>]+>", "\n", testo)
+    testo = html.unescape(testo)
+    righe = [riga.strip() for riga in testo.splitlines()]
+    return [riga for riga in righe if riga]
+
+
+def emetti_segnale() -> None:
+    """Esegue un beep su Windows, altrimenti usa il carattere di campanella."""
+    try:
+        import winsound
+
+        winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+    except Exception:
+        print("\a*** CORRISPONDENZA TROVATA ***")
+
+
+def main() -> int:
+    oggi = dt.date.today().isoformat()
+    print(f"[{oggi}] Download pagina bandi Regione Piemonte...")
+
+    try:
+        response = requests.get(URL_BANDI_PIEMONTE, timeout=20)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        print(f"[{oggi}] Errore durante il download: {exc}")
+        return 1
+
+    righe = estrai_righe_testo(response.text)
+    pattern = re.compile(re.escape(PAROLA_CHIAVE), flags=re.IGNORECASE)
+    matches = [riga for riga in righe if pattern.search(riga)]
+
+    if not matches:
+        print(f"[{oggi}] Nessuna riga contiene '{PAROLA_CHIAVE}'.")
+        return 0
+
+    print(f"[{oggi}] Righe contenenti '{PAROLA_CHIAVE}':")
+    for riga in matches:
+        print(f"[{oggi}] {riga}")
+
+    emetti_segnale()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
